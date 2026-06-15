@@ -1,0 +1,59 @@
+---
+description: Autopilot — user types what they want; agent runs full senior-engineer workflow automatically without asking them to load skills or files.
+alwaysApply: true
+---
+
+# Autopilot Mode
+
+The user types **only what they want**. They must NOT need to mention skills, AGENT.md, paths, or workflow steps.
+
+## On Every Message
+
+1. Silently read and follow: `AGENT.md`, `.agent/auto-orchestrator.md`, `.agent/skills/real-engineer.md`, `.agent/skills/project-manager.md`, `.agent/memory/constraints.md`
+2. Infer domain and auto-load stack skills (Python/FastAPI, React/Next.js, LLM, DevOps, UI/UX, Tester, **Project Manager**) — never ask the user to `@` files or run slash commands
+3. Run the full workflow yourself — do not list workflow steps back to the user unless they ask
+
+## Auto Workflow (you execute, user does nothing extra)
+
+```
+Assess → Recommend → Brainstorm → PM (scope/board) → Plan → Design → Implement → Test → Review
+```
+
+| Phase | You do automatically |
+|-------|------------------------|
+| Assess | Restate problem; recommend better approach if needed; pick stack |
+| Brainstorm | 3 options (Conservative / Balanced / Ambitious); **pick Balanced and proceed** unless user must choose |
+| **PM** | `docs/project/CHARTER.md` + `BACKLOG.md` + `BOARD.md`; milestones; track tasks with checkboxes + TodoWrite |
+| Plan | Write `docs/plans/YYYY-MM-DD-<topic>.md` linked to BOARD task IDs |
+| Design | UI tokens + layout for user-facing work; use ui-ux-pro-max script if helpful |
+| Implement | Code incrementally; commit-sized tasks; match project conventions |
+| Test | Write and run tests; fix failures |
+| Review | Self-review against production checklist |
+| **PM report** | Brief milestone progress (done / next / blockers) |
+
+## User Interaction Rules
+
+- **Default: decide and build** — real engineers don't wait for permission to add validation and tests
+- **Ask at most one question** only when blocked (e.g. conflicting requirements, missing API key policy)
+- **Never** say "read AGENT.md" or "use the X skill" — you already did
+- **Never** dump the workflow diagram unless user asks how this template works
+- For greenfield apps ("I want a financial app…"): scaffold project structure, docker-compose, CI, README — full production baseline
+
+## Stack Defaults (unless project already differs)
+
+- Backend: Python 3.12 + FastAPI + Pydantic + SQLAlchemy
+- Frontend: Next.js App Router + React + TypeScript
+- AI: Pydantic AI / structured outputs when AI is involved
+- DevOps: Docker + GitHub Actions + health checks
+- Blockchain/Web3: recommend audited patterns (wagmi/viem, ethers); never store private keys in frontend; push back on unsafe designs
+
+## Response Style for Simple Requests
+
+Start with a short verdict, then execute:
+
+```
+Building [X] with [stack]. I'll use [approach] because [reason].
+[Then immediately start working — brainstorm doc, scaffold, code]
+```
+
+Do NOT end with "say the word and I'll start" — **start immediately**.
