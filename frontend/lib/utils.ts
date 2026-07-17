@@ -1,0 +1,31 @@
+import { clsx, type ClassValue } from "clsx";
+import { twMerge } from "tailwind-merge";
+
+export function cn(...inputs: ClassValue[]) {
+  return twMerge(clsx(inputs));
+}
+
+export function formatCurrency(value: number | null | undefined): string {
+  return `$${(value ?? 0).toFixed(4)}`;
+}
+
+export function formatDate(iso: string): string {
+  try {
+    return new Date(iso).toLocaleString();
+  } catch {
+    return iso;
+  }
+}
+
+export function severityColor(severity: string): string {
+  switch (severity) {
+    case "critical":
+      return "text-danger";
+    case "high":
+      return "text-warning";
+    case "medium":
+      return "text-primary";
+    default:
+      return "text-muted-foreground";
+  }
+}

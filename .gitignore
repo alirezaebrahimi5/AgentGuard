@@ -1,2 +1,33 @@
 __pycache__/
+*.pyc
 node_modules/
+
+# Virtual envs
+.venv/
+venv/
+env/
+
+# Env & secrets
+.env
+*.env
+!.env.example
+
+# Local databases
+*.db
+*.sqlite3
+
+# Build artifacts
+*.egg-info/
+dist/
+build/
+
+# Tooling caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.streamlit/secrets.toml
+scripts/node_modules/
+scripts/package-lock.json
+
+# OS
+.DS_Store
