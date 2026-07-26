@@ -11,8 +11,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 from sqlmodel import SQLModel
 
-os.environ.setdefault("AGENTGUARD_SEED_DEMO", "false")
-os.environ.setdefault("AGENTGUARD_SEED_MOCK", "false")
+os.environ.setdefault("AGENTGUARD_BOOTSTRAP_OWNER", "false")
 os.environ.setdefault("AGENTGUARD_RATE_LIMIT_ENABLED", "false")
 os.environ.setdefault("AGENTGUARD_INTEGRATIONS_MODE", "mock")
 os.environ.setdefault("AGENTGUARD_HASH_API_KEYS", "false")

@@ -1,8 +1,8 @@
 """Celery worker for heavy background jobs (optional).
 
-The MVP runs replay/evaluation inline in the API so the product works without
-Redis. When replays get expensive (live LLM re-execution, batch backtests), move
-that work into these tasks and have the API enqueue instead of executing inline.
+Replay, policy evaluation, and LLM judging all run inline in the API so the product
+works without Redis. Move work here when it stops fitting in a request — batch
+backtests that re-judge thousands of historical runs are the obvious first candidate.
 
 Run with:
     celery -A app.worker.celery_app worker --loglevel=info

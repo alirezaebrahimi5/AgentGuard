@@ -1,0 +1,47 @@
+# Build context for the api and worker images is the repository root, because the API
+# packages the SDK for download and therefore needs sdk/ alongside backend/.
+#
+# Note that backend/.dockerignore no longer applies at that context — Docker only reads
+# the one at the context root — so the secret exclusions it carried are repeated here.
+
+# Local secrets: the database password and a real LLM key. Containers are configured
+# through the environment instead. The .example files are documentation and safe.
+.env
+.env.*
+**/.env
+**/.env.*
+!**/.env.example
+
+# Everything with its own build context.
+frontend/
+dashboard/
+
+# Local database files from a SQLite run.
+**/*.db
+**/*.db-journal
+**/*.sqlite
+**/*.sqlite3
+
+**/__pycache__/
+**/*.py[cod]
+**/.pytest_cache/
+**/.ruff_cache/
+**/.mypy_cache/
+**/.coverage
+**/htmlcov/
+**/*.egg-info/
+**/build/
+**/dist/
+.venv/
+venv/
+
+# Backend tests are not run from the image. sdk/tests is deliberately kept: it ships
+# inside the source distribution the dashboard hands to users.
+backend/tests/
+
+.git/
+.github/
+.cursor/
+docs/
+*.md
+!sdk/README.md

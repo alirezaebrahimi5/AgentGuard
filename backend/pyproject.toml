@@ -8,8 +8,11 @@ requires-python = ">=3.12"
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
-addopts = "-q"
+addopts = "-q -m 'not live'"
 pythonpath = ["."]
+markers = [
+    "live: hits the real LLM provider; needs GOOGLE_API_KEY. Run with `pytest -m live`.",
+]
 
 [tool.ruff]
 line-length = 100

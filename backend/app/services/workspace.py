@@ -1,14 +1,13 @@
 from __future__ import annotations
 
 import secrets
-from datetime import timezone
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Membership, User, Workspace
-from app.models.base import utcnow
+from app.models.base import as_utc, utcnow
 from app.models.collab import ROLES, WorkspaceInvite
 
 
@@ -29,6 +28,31 @@ async def get_or_create_personal(session: AsyncSession, user: User) -> Workspace
         session.add(Membership(workspace_id=workspace.id, user_id=user.id, role="admin"))
         await session.commit()
         await session.refresh(workspace)
+    return workspace
+
+
+async def role_for(session: AsyncSession, workspace_id: str, user_id: str) -> str | None:
+    result = await session.execute(
+        select(Membership).where(
+            Membership.workspace_id == workspace_id,
+            Membership.user_id == user_id,
+        )
+    )
+    membership = result.scalar_one_or_none()
+    return membership.role if membership else None
+
+
+async def set_plan(session: AsyncSession, workspace: Workspace, plan_id: str) -> Workspace:
+    """Assign a plan directly. Reserved for the platform owner — customers upgrade
+    through billing, which routes here via the Stripe webhook."""
+    from app.services.billing import plan_by_id
+
+    if plan_by_id(plan_id) is None:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Unknown plan '{plan_id}'.")
+    workspace.plan = plan_id
+    session.add(workspace)
+    await session.commit()
+    await session.refresh(workspace)
     return workspace
 
 
@@ -117,12 +141,7 @@ async def accept_invite(
     if invite is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Invite not found or already used.")
     now = utcnow()
-    expires = invite.expires_at
-    if expires.tzinfo is None and now.tzinfo is not None:
-        expires = expires.replace(tzinfo=timezone.utc)
-    elif expires.tzinfo is not None and now.tzinfo is None:
-        now = now.replace(tzinfo=timezone.utc)
-    if expires < now:
+    if as_utc(invite.expires_at) < now:
         invite.status = "revoked"
         session.add(invite)
         await session.commit()

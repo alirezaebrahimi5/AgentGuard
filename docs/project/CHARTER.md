@@ -20,18 +20,21 @@ way to **record agent executions**, **enforce safety/cost policies at runtime**,
 - **Policy engine:** block PII, max tool calls, cost/token guard, allow/deny lists.
 - **Dashboard** (Streamlit): login (API key), agents, runs explorer, run detail, replay,
   policy manager.
-- **Persistence:** async SQLAlchemy/SQLModel. SQLite by default (zero-config), Postgres/
-  Supabase via `DATABASE_URL`.
-- **Ops:** Docker + docker-compose (api, worker, redis, dashboard), pytest, `.env.example`,
-  quickstart README, demo agent.
+- **Persistence:** async SQLAlchemy/SQLModel on Postgres (asyncpg). SQLite is kept working
+  for the test suite only.
+- **Ops:** Docker + docker-compose (api, worker, postgres, redis, dashboard), pytest,
+  `.env.example`, quickstart README, demo agent.
 
 ## Out of Scope (post-MVP / V1)
 Stripe billing UI, Slack/email alerting, multi-user RBAC, SSO, visual rule builder,
 PDF reports, analytics heatmaps, Next.js polished frontend. (Hooks/notes left in code.)
 
 ## Key Decisions
-- **SQLite default** so the whole stack runs with zero external accounts; Postgres is a
-  single env var. Tables auto-created on startup for MVP; Alembic can be layered in later.
+- **Postgres as the database.** SQLite was the original zero-config default, but it has no
+  concurrent writers and it hid real bugs — aware datetimes going into naive timestamp
+  columns only failed once the app met Postgres. `make db-up` keeps setup to one command,
+  and the suite still runs on SQLite so tests need no server. Tables are auto-created on
+  startup with a small patch step; Alembic can be layered in later.
 - **API-key auth** for MVP instead of full Supabase Auth — simpler, works offline, and is
   the natural auth model for an SDK. Supabase remains the target Postgres/Auth provider.
 - **Replay runs inline** in the API for MVP; Celery/Redis are wired for when replays get

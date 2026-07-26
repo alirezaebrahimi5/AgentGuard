@@ -1,0 +1,28 @@
+# The Dockerfile does `COPY . .`, so anything not excluded here ends up in an image
+# layer and ships wherever the image goes.
+
+# Local secrets. These carry the database password and a real LLM API key, and the
+# container gets its configuration from the environment instead. .env.example is
+# documentation and is safe to keep.
+.env
+.env.*
+!.env.example
+
+# Local database files from a SQLite run.
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+
+# Tests are not run from the image.
+tests/

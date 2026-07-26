@@ -5,8 +5,18 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+/** Per-run LLM spend, where the interesting digits are well below a cent. */
 export function formatCurrency(value: number | null | undefined): string {
   return `$${(value ?? 0).toFixed(4)}`;
+}
+
+/** Plan prices and revenue, where four decimal places would just be noise. */
+export function formatMoney(value: number | null | undefined): string {
+  return (value ?? 0).toLocaleString("en-US", {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: 0,
+  });
 }
 
 export function formatDate(iso: string): string {

@@ -117,3 +117,46 @@ async def test_api_key_rotation(client):
         headers={"X-API-Key": new_key},
     ) as rotated_client:
         assert (await rotated_client.get("/auth/me")).status_code == 200
+
+
+async def test_api_keys_are_not_stored_in_readable_form(client, monkeypatch):
+    """With hashing on, a database read must not yield a usable credential.
+
+    The suite runs with hashing off so keys stay greppable, so this test flips it for the
+    one operation that matters: issuing a key.
+    """
+    from app.config import get_settings
+    from app.models import User
+    from app.security import store_api_key_for_user
+
+    monkeypatch.setattr(get_settings(), "hash_api_keys", True)
+
+    raw = "agk_super_secret_value"
+    user = User(email="hashed@agentguard.dev", api_key="placeholder")
+    store_api_key_for_user(user, raw)
+
+    assert user.api_key != raw
+    assert raw not in user.api_key
+    assert user.api_key_hash is None
+
+    async with db_module.async_session_factory() as session:
+        session.add(user)
+        await session.commit()
+
+    # The key still authenticates even though nothing readable was persisted.
+    r = await client.get("/auth/me", headers={"X-API-Key": raw})
+    assert r.status_code == 200
+    assert r.json()["email"] == "hashed@agentguard.dev"
+
+
+async def test_bad_api_key_does_not_scan_every_user(client):
+    """A wrong key is two indexed lookups, not one bcrypt per account."""
+    from app.models import User
+
+    async with db_module.async_session_factory() as session:
+        for i in range(25):
+            session.add(User(email=f"bulk{i}@agentguard.dev", api_key=f"agk_bulk_{i}"))
+        await session.commit()
+
+    r = await client.get("/auth/me", headers={"X-API-Key": "agk_definitely_wrong"})
+    assert r.status_code == 401

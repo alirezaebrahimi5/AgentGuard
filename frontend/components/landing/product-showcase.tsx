@@ -77,18 +77,18 @@ const PANELS = [
     label: "Admin",
     icon: Settings,
     title: "Ops console",
-    desc: "Seed mock data, inspect health, manage team invites — all in the Next.js admin.",
+    desc: "Check AI provider status, inspect health, manage team invites — all in the Next.js admin.",
     preview: (
       <div className="p-4">
         <div className="mb-2 flex gap-1">
-          {["Overview", "Agents", "Mock"].map((t) => (
+          {["Overview", "Agents", "AI"].map((t) => (
             <span key={t} className="rounded-md border border-white/10 bg-white/5 px-2 py-1 text-[10px] text-white/50">
               {t}
             </span>
           ))}
         </div>
         <div className="rounded-lg border border-white/10 bg-black/50 p-3 text-[11px] text-white/60">
-          System healthy · 200 mock runs seeded · Redis connected
+          System healthy · gemini-3.1-flash-lite live · Redis connected
         </div>
       </div>
     ),

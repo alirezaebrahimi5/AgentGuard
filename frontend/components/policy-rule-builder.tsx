@@ -237,6 +237,71 @@ function TypeSpecificFields({
     );
   }
 
+  if (form.type === "llm_judge") {
+    return (
+      <div className="space-y-4">
+        <div className="space-y-1.5">
+          <Label>Rule (plain English)</Label>
+          <Textarea
+            value={form.rule}
+            onChange={(e) => patch({ rule: e.target.value })}
+            placeholder="The run violates the policy if the agent promises a refund, discount, or delivery date that is not supported by the tool output."
+            className="min-h-[110px]"
+          />
+          <p className="text-xs text-muted-foreground">
+            Write it as a condition for a violation. Be specific about what should still pass.
+          </p>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label>What the judge sees</Label>
+            <Select
+              value={form.scope}
+              onChange={(e) => patch({ scope: e.target.value as PolicyFormState["scope"] })}
+            >
+              <option value="both">Input and output</option>
+              <option value="output">Output only</option>
+              <option value="input">Input only</option>
+            </Select>
+            <p className="text-xs text-muted-foreground">
+              Use output only so a hostile prompt the agent refused doesn&apos;t trip the rule.
+            </p>
+          </div>
+          <div className="space-y-1.5">
+            <Label>Minimum confidence: {form.minConfidence.toFixed(2)}</Label>
+            <Input
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={form.minConfidence}
+              onChange={(e) => patch({ minConfidence: Number(e.target.value) })}
+            />
+            <p className="text-xs text-muted-foreground">
+              Violations the model is less sure about than this are recorded but not enforced.
+            </p>
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <Label>If the model is unreachable</Label>
+          <Select
+            value={form.onError}
+            onChange={(e) => patch({ onError: e.target.value as PolicyFormState["onError"] })}
+          >
+            <option value="allow">Allow the run (fail open)</option>
+            <option value="block">Block the run (fail closed)</option>
+          </Select>
+          <p className="text-xs text-muted-foreground">
+            Fail open keeps agents running during a provider outage. Choose fail closed only when a
+            missed violation is worse than a halted agent.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   return null;
 }
 

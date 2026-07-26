@@ -1,4 +1,26 @@
 services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: "${POSTGRES_USER:-agentguard}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-agentguard}"
+      POSTGRES_DB: "${POSTGRES_DB:-agentguard}"
+    ports:
+      # Published so `make api` on the host can use the same database as compose.
+      # Deliberately not 5432: that is usually taken by another project's Postgres,
+      # and a port clash here is a confusing failure. Inside the network it is 5432.
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - agentguard_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # -U matters: without it pg_isready checks the root role and reports healthy
+      # before the application role and database have been created.
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-agentguard} -d ${POSTGRES_DB:-agentguard}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
   redis:
     image: redis:7-alpine
     ports:
@@ -10,33 +32,59 @@ services:
       retries: 5
 
   api:
-    build: ./backend
+    # Root context so the image can include sdk/ for the in-dashboard SDK download.
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
     ports:
       - "8000:8000"
     environment:
-      # Default SQLite lives in a mounted volume; swap for Supabase/Postgres in prod.
-      AGENTGUARD_DATABASE_URL: sqlite+aiosqlite:////data/agentguard.db
+      AGENTGUARD_DATABASE_URL: "postgresql+asyncpg://${POSTGRES_USER:-agentguard}:${POSTGRES_PASSWORD:-agentguard}@postgres:5432/${POSTGRES_DB:-agentguard}"
       AGENTGUARD_REDIS_URL: redis://redis:6379/0
       AGENTGUARD_CORS_ORIGINS: "*"
       AGENTGUARD_INTEGRATIONS_MODE: mock
-      AGENTGUARD_SEED_DEMO: "true"
-      AGENTGUARD_SEED_MOCK: "true"
-      AGENTGUARD_SEED_MOCK_RUNS: "200"
-    volumes:
-      - agentguard_data:/data
+      # Platform owner, created on first boot. Sign in at /login with an email code.
+      AGENTGUARD_BOOTSTRAP_OWNER: "true"
+      AGENTGUARD_OWNER_EMAIL: "${AGENTGUARD_OWNER_EMAIL:-owner@agentguard.dev}"
+      AGENTGUARD_OWNER_API_KEY: "${AGENTGUARD_OWNER_API_KEY:-agk_local_owner_key}"
+      # Platform console at /platform/login — email + password, separate from the
+      # customer dashboard. The default password must be changed at first sign-in and
+      # is refused entirely when AGENTGUARD_ENVIRONMENT=production.
+      AGENTGUARD_ADMIN_EMAIL: "${AGENTGUARD_ADMIN_EMAIL:-}"
+      AGENTGUARD_ADMIN_PASSWORD: "${AGENTGUARD_ADMIN_PASSWORD:-agentguard-admin}"
+      # No mail server in compose, so codes come back in the login response. Turn this
+      # off in the console once real email is configured. Also enables the simulated
+      # payment gateway on /billing.
+      AGENTGUARD_DEV_MODE: "${AGENTGUARD_DEV_MODE:-true}"
+      # New addresses create their own account on first sign-in. Set to false for an
+      # invite-only deployment where the owner creates every account.
+      AGENTGUARD_ALLOW_SIGNUP: "${AGENTGUARD_ALLOW_SIGNUP:-true}"
+      # Real AI. Export GOOGLE_API_KEY (or put it in a root .env) before compose up;
+      # without it, llm_judge policies and replay regeneration stay disabled.
+      AGENTGUARD_LLM_PROVIDER: "${AGENTGUARD_LLM_PROVIDER:-gemini}"
+      AGENTGUARD_GEMINI_MODEL: "${AGENTGUARD_GEMINI_MODEL:-gemini-3.1-flash-lite}"
+      GOOGLE_API_KEY: "${GOOGLE_API_KEY:-}"
     depends_on:
+      postgres:
+        condition: service_healthy
       redis:
         condition: service_healthy
 
   worker:
-    build: ./backend
+    # Same image as the API, so it must use the same context.
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
     command: celery -A app.worker.celery_app worker --loglevel=info
     environment:
-      AGENTGUARD_DATABASE_URL: sqlite+aiosqlite:////data/agentguard.db
+      AGENTGUARD_DATABASE_URL: "postgresql+asyncpg://${POSTGRES_USER:-agentguard}:${POSTGRES_PASSWORD:-agentguard}@postgres:5432/${POSTGRES_DB:-agentguard}"
       AGENTGUARD_REDIS_URL: redis://redis:6379/0
-    volumes:
-      - agentguard_data:/data
+      # The worker shares one database with the API, so it does not need the API's pool.
+      AGENTGUARD_DB_POOL_SIZE: "5"
+      AGENTGUARD_DB_MAX_OVERFLOW: "10"
     depends_on:
+      postgres:
+        condition: service_healthy
       redis:
         condition: service_healthy
 
@@ -46,7 +94,7 @@ services:
       - "8501:8501"
     environment:
       AGENTGUARD_API_URL: http://api:8000
-      AGENTGUARD_API_KEY: agk_demo_local_key
+      AGENTGUARD_API_KEY: "${AGENTGUARD_OWNER_API_KEY:-agk_local_owner_key}"
       AGENTGUARD_FRONTEND_URL: http://localhost:3000
     depends_on:
       - api
@@ -56,11 +104,11 @@ services:
     ports:
       - "3000:3000"
     environment:
-      # Browser talks to the API directly, so use the host-exposed URL.
+      # Browser talks to the API directly, so use the host-exposed URL. No API key here:
+      # the dashboard authenticates with a session token from the email-code login.
       NEXT_PUBLIC_API_URL: http://localhost:8000
-      NEXT_PUBLIC_API_KEY: agk_demo_local_key
     depends_on:
       - api
 
 volumes:
-  agentguard_data:
+  agentguard_pgdata:

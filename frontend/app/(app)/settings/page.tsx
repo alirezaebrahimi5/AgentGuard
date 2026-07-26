@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import {
@@ -11,6 +12,7 @@ import {
   Plug,
   RefreshCw,
   Shield,
+  Sparkles,
   Trash2,
   Zap,
 } from "lucide-react";
@@ -86,35 +88,28 @@ function SettingsPageContent() {
 }
 
 function ConnectionTab() {
-  const { apiUrl, apiKey, setApiUrl, setApiKey, api } = useSettings();
-  const me = useFetch(() => api.me(), []);
+  const { apiUrl, setApiUrl, api, user, signOut } = useSettings();
   const [url, setUrl] = useState(apiUrl);
-  const [key, setKey] = useState(apiKey);
   const [rotating, setRotating] = useState(false);
   const [newKey, setNewKey] = useState<string | null>(null);
 
   async function save() {
     setApiUrl(url);
-    setApiKey(key);
     try {
       const profile = await api.me();
       toast.success(`Connected as ${profile.email}`);
-      me.reload();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Connection failed");
     }
   }
 
   async function rotateKey() {
-    if (!window.confirm("Rotate your API key? The current key stops working immediately.")) return;
+    if (!window.confirm("Rotate your API key? Any SDK or agent using the old key stops working immediately.")) return;
     setRotating(true);
     try {
       const res = await api.rotateApiKey();
       setNewKey(res.api_key);
-      setKey(res.api_key);
-      setApiKey(res.api_key);
       toast.success("New API key generated — copy it now");
-      me.reload();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Rotation failed");
     } finally {
@@ -122,60 +117,37 @@ function ConnectionTab() {
     }
   }
 
-  function copyKey() {
-    const toCopy = newKey ?? key;
-    void navigator.clipboard.writeText(toCopy);
-    toast.success("API key copied");
-  }
-
   return (
     <div className="grid max-w-2xl gap-6">
       <Card>
         <CardHeader>
-          <CardTitle>API connection</CardTitle>
-          <CardDescription>Backend URL and key used by this browser session.</CardDescription>
+          <CardTitle>Your session</CardTitle>
+          <CardDescription>
+            The dashboard authenticates with a session token from your email sign-in code.
+          </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
+          {user && (
+            <div className="rounded-md border border-border bg-muted/40 px-3 py-2 text-sm">
+              <p>
+                Signed in as <strong>{user.email}</strong>
+                {user.is_superuser && " · platform owner"}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {user.workspace_name} · {user.plan} plan · role {user.role ?? "admin"}
+              </p>
+            </div>
+          )}
           <div className="space-y-1.5">
             <Label>API URL</Label>
             <Input value={url} onChange={(e) => setUrl(e.target.value)} />
           </div>
-          <div className="space-y-1.5">
-            <Label>API key</Label>
-            <Input value={key} onChange={(e) => setKey(e.target.value)} type="password" />
-            <p className="text-xs text-muted-foreground">
-              Sent as <code className="font-mono">X-API-Key</code>. Local default:{" "}
-              <code className="font-mono">agk_demo_local_key</code>
-            </p>
-          </div>
-          {me.data && (
-            <div className="rounded-md border border-border bg-muted/40 px-3 py-2 text-sm">
-              <p>
-                Signed in as <strong>{me.data.email}</strong>
-              </p>
-              <p className="text-xs text-muted-foreground">
-                Key storage: {me.data.api_key_hashed ? "hashed on server" : "legacy plain text"}
-              </p>
-            </div>
-          )}
           <div className="flex flex-wrap gap-2">
             <Button onClick={save}>Save & test connection</Button>
-            <Button variant="outline" onClick={rotateKey} disabled={rotating}>
-              <RefreshCw className={cn("mr-1.5 h-4 w-4", rotating && "animate-spin")} />
-              {rotating ? "Rotating…" : "Rotate API key"}
+            <Button variant="outline" onClick={() => signOut()}>
+              Sign out
             </Button>
           </div>
-          {newKey && (
-            <div className="space-y-2 rounded-md border border-primary/30 bg-primary/5 p-3">
-              <p className="text-sm font-medium text-primary">New key — copy now</p>
-              <div className="flex gap-2">
-                <Input readOnly value={newKey} className="font-mono text-xs" />
-                <Button type="button" variant="outline" size="icon" onClick={copyKey} aria-label="Copy key">
-                  <Copy className="h-4 w-4" />
-                </Button>
-              </div>
-            </div>
-          )}
         </CardContent>
       </Card>
 
@@ -183,113 +155,95 @@ function ConnectionTab() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <KeyRound className="h-4 w-4" />
-            Quick links
+            SDK API key
           </CardTitle>
+          <CardDescription>
+            Separate long-lived credential for agents and scripts. Only its hash is stored, so
+            rotating is the only way to get a readable copy.
+          </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-2 text-sm text-muted-foreground">
-          <p>
-            App: <strong className="text-foreground">http://localhost:3000/dashboard</strong>
-          </p>
-          <p>
-            Admin console: <strong className="text-foreground">http://localhost:3000/admin</strong>
-          </p>
+        <CardContent className="space-y-4">
+          <pre className="overflow-x-auto rounded-md border border-border bg-muted/40 p-3 text-xs">
+{`import agentguard
+agentguard.configure(api_key="agk_…", api_url="${apiUrl}")`}
+          </pre>
+          <Button variant="outline" onClick={rotateKey} disabled={rotating}>
+            <RefreshCw className={cn("mr-1.5 h-4 w-4", rotating && "animate-spin")} />
+            {rotating ? "Rotating…" : "Rotate API key"}
+          </Button>
+          {newKey && (
+            <div className="space-y-2 rounded-md border border-primary/30 bg-primary/5 p-3">
+              <p className="text-sm font-medium text-primary">New key — copy now</p>
+              <div className="flex gap-2">
+                <Input readOnly value={newKey} className="font-mono text-xs" />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  aria-label="Copy key"
+                  onClick={() => {
+                    void navigator.clipboard.writeText(newKey);
+                    toast.success("API key copied");
+                  }}
+                >
+                  <Copy className="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>
   );
 }
 
+/**
+ * Deliberately thin. Plans, usage, and buying all live on /billing — keeping a second
+ * purchase flow here is how the two drift apart and start disagreeing with each other.
+ */
 function BillingTab() {
   const api = useApi();
   const usage = useFetch(() => api.usage(), []);
-  const plans = useFetch(() => api.plans(), []);
-  const integrations = useFetch(() => api.integrations(), []);
-  const [checkingOut, setCheckingOut] = useState(false);
   const u = usage.data;
-  const pct = u && u.runs_quota ? Math.min(100, Math.round((u.runs_used / u.runs_quota) * 100)) : 0;
-
-  async function upgrade() {
-    setCheckingOut(true);
-    try {
-      const res = await api.checkout("pro");
-      if (res.checkout_url) {
-        window.location.href = res.checkout_url;
-        return;
-      }
-      toast.info(res.message ?? "Stripe not configured — set AGENTGUARD_INTEGRATIONS_MODE=live and Stripe keys.");
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Checkout failed");
-    } finally {
-      setCheckingOut(false);
-    }
-  }
 
   return (
-    <div className="space-y-6">
-      <Card className="max-w-xl">
-        <CardHeader>
-          <CardTitle>Usage</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          {usage.loading ? (
-            <LoadingRows rows={2} />
-          ) : (
-            <>
-              <div className="flex justify-between text-sm">
-                <span className="text-muted-foreground">Plan</span>
-                <Badge>{u?.plan}</Badge>
-              </div>
-              <div>
-                <div className="mb-1 flex justify-between text-sm">
-                  <span className="text-muted-foreground">Runs this period</span>
-                  <span>
-                    {u?.runs_used} / {u?.runs_quota ?? "∞"}
-                  </span>
-                </div>
-                <div className="h-2 w-full rounded-full bg-muted">
-                  <div className="h-2 rounded-full bg-primary" style={{ width: `${pct}%` }} />
-                </div>
-              </div>
-              <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
-                <Badge variant="outline">
-                  integrations: {u?.integrations_mode ?? integrations.data?.integrations_mode ?? "mock"}
-                </Badge>
-                <span>
-                  Stripe {u?.stripe_enabled ? "live" : "mock / not configured"}
-                </span>
-              </div>
-              {u?.plan === "free" && (
-                <Button onClick={upgrade} disabled={checkingOut} className="mt-2">
-                  {checkingOut ? "Redirecting…" : "Upgrade to Pro — $49/mo"}
-                </Button>
-              )}
-            </>
-          )}
-        </CardContent>
-      </Card>
-
-      <div className="grid gap-4 sm:grid-cols-3">
-        {(plans.data ?? []).map((p) => (
-          <Card key={p.id}>
-            <CardHeader>
-              <CardTitle>{p.name}</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              <p className="text-2xl font-semibold">
-                {p.price_usd === null ? "Custom" : p.price_usd === 0 ? "Free" : `$${p.price_usd}/mo`}
-              </p>
-              <ul className="space-y-1 text-sm text-muted-foreground">
-                {p.features.map((f) => (
-                  <li key={f} className="flex items-center gap-2">
-                    <Check className="h-3.5 w-3.5 text-primary" /> {f}
-                  </li>
-                ))}
-              </ul>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-    </div>
+    <Card className="max-w-xl">
+      <CardHeader>
+        <CardTitle>Plan &amp; usage</CardTitle>
+        <CardDescription>Managed on its own page, alongside the plan comparison.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {usage.loading ? (
+          <LoadingRows rows={2} />
+        ) : (
+          <>
+            <div className="flex justify-between text-sm">
+              <span className="text-muted-foreground">Current plan</span>
+              <Badge>{u?.plan_name ?? u?.plan}</Badge>
+            </div>
+            <div className="flex justify-between text-sm">
+              <span className="text-muted-foreground">Runs this period</span>
+              <span className="tabular-nums">
+                {u?.runs_used.toLocaleString()} / {u?.runs_quota?.toLocaleString() ?? "∞"}
+              </span>
+            </div>
+            <div className="flex justify-between text-sm">
+              <span className="text-muted-foreground">Payments</span>
+              <span className="text-muted-foreground">
+                {u?.checkout_method === "stripe"
+                  ? "Stripe (live)"
+                  : u?.checkout_method === "mock"
+                    ? "Simulated — dev mode is on"
+                    : "Not configured"}
+              </span>
+            </div>
+            <Link href="/billing">
+              <Button>Open plans &amp; billing</Button>
+            </Link>
+          </>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 
@@ -701,9 +655,58 @@ const SDK_INTEGRATIONS = [
 function IntegrationsTab() {
   const api = useApi();
   const status = useFetch(() => api.integrations(), []);
+  const ai = useFetch(() => api.aiStatus(), []);
 
   return (
     <div className="space-y-6">
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Sparkles className="h-4 w-4" />
+            AI provider
+          </CardTitle>
+          <CardDescription>
+            Powers <code className="font-mono text-xs">llm_judge</code> policies and live replay
+            regeneration. Configured with{" "}
+            <code className="font-mono text-xs">AGENTGUARD_LLM_PROVIDER</code> and{" "}
+            <code className="font-mono text-xs">GOOGLE_API_KEY</code> on the API server.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {ai.loading ? (
+            <LoadingRows rows={2} />
+          ) : ai.data ? (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="rounded-md border border-border p-3">
+                <p className="text-xs text-muted-foreground">Provider</p>
+                <p className="text-lg font-semibold capitalize">{ai.data.provider}</p>
+                <Badge variant={ai.data.configured ? "success" : "secondary"} className="mt-1">
+                  {ai.data.configured ? "live — real model calls" : "disabled — no API key"}
+                </Badge>
+              </div>
+              <div className="rounded-md border border-border p-3">
+                <p className="text-xs text-muted-foreground">Model</p>
+                <p className="text-sm font-medium">{ai.data.model || "—"}</p>
+              </div>
+              <div className="rounded-md border border-border p-3">
+                <p className="text-xs text-muted-foreground">Verdict cache</p>
+                <p className="text-sm font-medium">
+                  {ai.data.cache_entries} entries · {ai.data.cache_ttl_s}s TTL
+                </p>
+              </div>
+              <div className="rounded-md border border-border p-3">
+                <p className="text-xs text-muted-foreground">Throttle</p>
+                <p className="text-sm font-medium">
+                  {ai.data.rate_limit_per_min}/min · {ai.data.rate_limit_available} available
+                </p>
+              </div>
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">Could not load AI status.</p>
+          )}
+        </CardContent>
+      </Card>
+
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">

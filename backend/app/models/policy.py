@@ -7,7 +7,7 @@ from typing import Any
 from sqlalchemy import JSON, Column
 from sqlmodel import Field, SQLModel
 
-from app.models.base import new_id, utcnow
+from app.models.base import new_id, utc_timestamp, utcnow
 
 
 class Policy(SQLModel, table=True):
@@ -25,7 +25,7 @@ class Policy(SQLModel, table=True):
     severity: str = Field(default="high")  # low | medium | high | critical
     # Type-specific config, e.g. {"max": 10} or {"keywords": ["ssn"]}.
     config: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
-    created_at: datetime = Field(default_factory=utcnow)
+    created_at: datetime = Field(default_factory=utcnow, sa_type=utc_timestamp())
 
 
 class PolicyEvaluation(SQLModel, table=True):
@@ -39,4 +39,4 @@ class PolicyEvaluation(SQLModel, table=True):
     severity: str = Field(default="high")
     message: str = ""
     details: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
-    created_at: datetime = Field(default_factory=utcnow)
+    created_at: datetime = Field(default_factory=utcnow, sa_type=utc_timestamp())

@@ -8,7 +8,11 @@ Epics for the production V1. ✅ = shipped this pass, 🔜 = scaffolded/partial,
 - ✅ Policy versioning & history
 - ✅ Real-time evaluation with human-readable explanations (engine messages)
 - 🔜 Visual rule builder (form + JSON mode in UI)
-- ⬜ LLM-based detection evaluator (adapter point exists)
+- ✅ LLM-based detection evaluator (`llm_judge`: Gemini, structured verdicts, confidence
+  threshold, verdict cache, fail-open/closed) + AI templates for injection / brand safety /
+  unsupported claims
+- ⬜ Multi-provider routing (OpenAI, Anthropic) behind the `LLMProvider` protocol
+- ⬜ Shared verdict cache (Redis) so the throttle holds across workers
 
 ## E2 — Alerting & Monitoring
 - ✅ Notification channels (Slack / Discord / Webhook / Email-stub)
@@ -21,6 +25,14 @@ Epics for the production V1. ✅ = shipped this pass, 🔜 = scaffolded/partial,
 - ✅ Comments on runs
 - 🔜 Shared agents & policies (workspace-scoped read)
 - ⬜ Full multi-tenant auth rewrite + invitations
+
+## E4a — Real AI (shipped)
+- ✅ Gemini provider (`google-genai`): JSON mode, retry with provider Retry-After, timeouts
+- ✅ Request-scoped token/cost accounting from provider usage metadata
+- ✅ Replay re-execution on a live model (`regenerate=true`) with real tokens and cost
+- ✅ Price table split input/output, longest-prefix model matching
+- ✅ `GET /ai/status`, `POST /ai/judge` rule preview
+- ⬜ Batch backtest: re-judge historical runs against a new rule
 
 ## E4 — Analytics & Insights
 - ✅ Summary + time series (runs/violations/cost)

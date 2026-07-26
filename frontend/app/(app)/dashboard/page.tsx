@@ -16,6 +16,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, LoadingRows } from "@/components/data-state";
+import { GettingStarted, type Step } from "@/components/getting-started";
+import { PlanCard } from "@/components/plan-card";
 import { RiskHeatmap } from "@/components/risk-heatmap";
 import { useApi } from "@/lib/settings";
 import { useFetch } from "@/lib/use-fetch";
@@ -27,6 +29,8 @@ export default function DashboardPage() {
   const series = useFetch(() => api.timeseries(14), []);
   const risk = useFetch(() => api.agentRisk(), []);
   const runs = useFetch(() => api.listRuns({ limit: 8 }), []);
+  const usage = useFetch(() => api.usage(), []);
+  const policies = useFetch(() => api.listPolicies(), []);
 
   if (summary.error)
     return (
@@ -38,6 +42,43 @@ export default function DashboardPage() {
 
   const s = summary.data;
 
+  // Read from what the account actually contains, so the list cannot get out of step
+  // with reality — including work done from the SDK rather than these screens.
+  const steps: Step[] = [
+    {
+      id: "agent",
+      title: "Register an agent",
+      description: "An agent is the thing whose runs you want to watch.",
+      done: (s?.active_agents ?? 0) > 0,
+      href: "/agents",
+      cta: "Add one",
+    },
+    {
+      id: "run",
+      title: "Record your first run",
+      description: "Download the SDK, wrap a function with it, and call it once.",
+      done: (s?.total_runs ?? 0) > 0,
+      href: "/sdk",
+      cta: "Get the SDK",
+    },
+    {
+      id: "policy",
+      title: "Add a policy",
+      description: "Rules that decide when a run counts as a violation.",
+      done: (policies.data?.items.length ?? 0) > 0,
+      href: "/policies",
+      cta: "Create one",
+    },
+    {
+      id: "plan",
+      title: "Pick a plan",
+      description: "Free covers 1,000 runs a month. Upgrade when you outgrow it.",
+      done: (usage.data?.plan ?? "free") !== "free",
+      href: "/billing",
+      cta: "See plans",
+    },
+  ];
+
   return (
     <div>
       <PageHeader
@@ -45,15 +86,20 @@ export default function DashboardPage() {
         description="Ship safer agents faster. Live overview of runs, violations, and risk."
         actions={
           <>
-            <Link href="/policies">
-              <Button variant="outline">New policy</Button>
+            <Link href="/help">
+              <Button variant="outline">Help</Button>
             </Link>
-            <Link href="/onboarding">
+            <Link href="/help/quickstart">
               <Button>Quickstart</Button>
             </Link>
           </>
         }
       />
+
+      <div className="mb-6 space-y-4">
+        <GettingStarted steps={steps} loading={summary.loading || usage.loading} />
+        <PlanCard usage={usage.data ?? null} loading={usage.loading} />
+      </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label="Total runs" value={s?.total_runs ?? "—"} icon={Activity} />
@@ -139,9 +185,9 @@ export default function DashboardPage() {
           ) : (runs.data?.items.length ?? 0) === 0 ? (
             <EmptyState
               title="No runs recorded yet"
-              description="Use the SDK to record your first agent run."
+              description="Wrap one function with the SDK and call it — the run shows up here."
               action={
-                <Link href="/onboarding">
+                <Link href="/help/quickstart">
                   <Button size="sm">Open quickstart</Button>
                 </Link>
               }

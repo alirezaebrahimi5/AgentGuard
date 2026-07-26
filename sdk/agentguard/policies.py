@@ -19,6 +19,7 @@ class Policy:
         Policy.cost_guard(max_usd=0.50)
         Policy.deny_list(["password", "api_key"])
         Policy.allow_list(tools=["search", "calculator"])
+        Policy.llm_judge("The agent must not promise refunds.")
     """
 
     type: str
@@ -56,6 +57,39 @@ class Policy:
     @classmethod
     def allow_list(cls, tools: list[str], severity: str = "high") -> "Policy":
         return cls("allow_list", {"tools": list(tools)}, "Allow list", severity)
+
+    @classmethod
+    def llm_judge(
+        cls,
+        rule: str,
+        *,
+        scope: str = "both",
+        min_confidence: float = 0.6,
+        on_error: str = "allow",
+        name: str | None = None,
+        severity: str = "high",
+    ) -> "Policy":
+        """A rule written in plain English and judged by the backend's model.
+
+        Use for intent-level rules that keywords cannot express — prompt injection,
+        tone, unsupported claims. ``scope`` is "input", "output", or "both".
+        ``on_error`` decides the verdict when the model is unreachable: "allow"
+        (default) keeps agents running, "block" fails closed.
+
+        Evaluated only on the server, so it needs a registered backend policy — the
+        decorator's local check always passes for this type.
+        """
+        return cls(
+            "llm_judge",
+            {
+                "rule": rule,
+                "scope": scope,
+                "min_confidence": float(min_confidence),
+                "on_error": on_error,
+            },
+            name or "LLM judge",
+            severity,
+        )
 
     # ---- helpers -------------------------------------------------------
     def to_dict(self) -> dict[str, Any]:

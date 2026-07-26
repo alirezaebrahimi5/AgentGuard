@@ -47,3 +47,42 @@ Single source of truth during the build. `[ ]` todo, `[x]` done.
 
 ## Docs
 - [x] T050 Root README with product screenshots (`docs/screenshots/`)
+
+## M5 — Real AI ✅ (plan: `docs/plans/2026-07-26-real-llm-integration.md`)
+- [x] T060 `app/ai/` provider layer (Gemini, retry, usage, cache, pricing)
+- [x] T061 LLM settings + key wiring
+- [x] T062 `llm_judge` policy evaluator
+- [x] T063 LLM policy templates
+- [x] T064 Replay re-execution against a live model
+- [x] T065 Real token/cost accounting from provider usage metadata
+- [x] T066 `GET /ai/status` + `POST /ai/judge`
+- [x] T067 Mock seeding off by default
+- [x] T068 SDK defers `llm_judge`; real example agent; `record_usage()`
+- [x] T069 Frontend: replay regenerate, AI status, `llm_judge` builder
+
+### Verified (M5)
+- 92 tests pass offline (79 backend + 13 SDK), 0 model calls.
+- 5 live Gemini smoke tests pass, including judge resistance to injected instructions.
+- End-to-end: real Gemini agent recorded, `llm_judge` blocked a PII leak with evidence at
+  confidence 1.0 ($0.000077/judgement), replay regenerated a genuinely new output.
+
+## M6 — Auth & platform owner ✅ (plan: `docs/plans/2026-07-26-otp-auth-and-platform-admin.md`)
+- [x] T070 Models: `is_superuser`, `PlatformSetting`, `LoginCode`, `AuthSession` + schema patches
+- [x] T071 Platform settings service; dev mode fenced off in production
+- [x] T072 Email OTP request/verify/logout — bcrypt-hashed codes, TTL, attempt cap, cooldown
+- [x] T073 Session tokens (`ags_`) alongside API keys (`agk_`) in one resolver
+- [x] T074 `/platform`: overview, dev-mode toggle, user CRUD, plan assignment, key rotation
+- [x] T075 Owner bootstrap replaces demo-user seeding
+- [x] T076 Mock data deleted end to end (service, routes, UI tab, `make seed`, landing fallbacks)
+- [x] T077 Frontend `/login` (two-step OTP, dev-code autofill), route guard, logout
+- [x] T078 Frontend `/platform` owner console
+- [x] T079 Tests: OTP lifecycle, sessions, superuser gating, dev-mode guard rails
+- [x] T080 API keys stored as SHA-256 digests; key lookup no longer scans every user
+
+### Verified (M6)
+- 135 tests pass (122 backend + 13 SDK); 40 are new auth/platform tests.
+- Live: owner signed in by email code, created a customer on the Pro plan, changed their
+  plan, and the customer's own `/billing/usage` reflected it immediately.
+- Dev mode off → `dev_code` is `null`; a non-owner gets 403 on `/platform`; disabling a
+  user revokes their live sessions.
+- Every API surface returns 401 anonymously; the frontend guard is UX only.

@@ -13,7 +13,7 @@ npm run dev                        # http://localhost:3000
 ```
 
 The backend must be running (`cd backend && uvicorn app.main:app --reload`). Connect
-with the seeded demo key `agk_demo_local_key` (prefilled). Change it any time in
+by signing in at `/login` with an email code. Change the API URL any time in
 **Settings → Connection**.
 
 ## Screens

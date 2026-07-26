@@ -19,16 +19,19 @@ async def replay(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> ReplayResponse:
-    original, replayed, diffs, verdicts = await replay_service.replay_run(
+    original, replayed, diffs, verdicts, llm = await replay_service.replay_run(
         session,
         user.id,
         run_id=payload.run_id,
         new_model=payload.new_model,
         modifications=payload.modifications,
+        regenerate=payload.regenerate,
     )
     return ReplayResponse(
         original=RunRead.model_validate(original),
         replayed=RunRead.model_validate(replayed),
         diffs=diffs,
         verdicts=[VerdictRead(**v.__dict__) for v in verdicts],
+        regenerated=bool(llm.get("regenerated")),
+        llm=llm,
     )

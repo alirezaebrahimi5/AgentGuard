@@ -1,3 +1,5 @@
+# Build context is the repository root, not backend/ — the API serves the Python SDK as
+# a downloadable package, so sdk/ has to be in the image beside the application.
 FROM python:3.12-slim
 
 ENV PYTHONUNBUFFERED=1 \
@@ -6,10 +8,13 @@ ENV PYTHONUNBUFFERED=1 \
 
 WORKDIR /app
 
-COPY requirements.txt .
+COPY backend/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY . .
+COPY backend/ .
+
+# Source only; it is packaged on request and never installed into this environment.
+COPY sdk/ /app/sdk/
 
 EXPOSE 8000
 

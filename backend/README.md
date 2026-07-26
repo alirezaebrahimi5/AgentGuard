@@ -5,23 +5,28 @@ Record, enforce, and replay AI agent runs.
 ## Run locally
 
 ```bash
+make db-up                      # Postgres on localhost:5433, from the repo root
 cd backend
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env            # optional; SQLite defaults work as-is
+cp .env.example .env            # defaults match the container make db-up starts
 uvicorn app.main:app --reload
 ```
 
+The API needs Postgres. `AGENTGUARD_DATABASE_URL` points at it and must use the
+`postgresql+asyncpg://` driver. See [Database](../README.md#database) for pooling, managed
+providers, and how the schema is kept up to date.
+
 - API docs: http://localhost:8000/docs
 - Health: http://localhost:8000/health
-- A demo user + API key (`agk_demo_local_key`) is seeded on startup.
+- The platform owner (`AGENTGUARD_OWNER_EMAIL`) and their API key (`agk_local_owner_key`) are created on startup.
 
 ## Auth
 
 Send your key on every request:
 
 ```
-X-API-Key: agk_demo_local_key
+X-API-Key: agk_local_owner_key
 ```
 
 ## Endpoints

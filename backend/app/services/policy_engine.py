@@ -10,6 +10,9 @@ Supported policy types:
 - ``cost_guard``    cap estimated tokens and/or USD cost
 - ``deny_list``     block if any denied keyword appears
 - ``allow_list``    block if a tool outside the allowed set is used
+
+``llm_judge`` is evaluated separately in :mod:`app.services.policy_ai` because it needs
+I/O; :func:`evaluate` skips it so this module stays synchronous and pure.
 """
 
 from __future__ import annotations
@@ -17,6 +20,9 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from typing import Any
+
+from app.ai.pricing import blended_cost_usd
+from app.ai.pricing import cost_usd as split_cost_usd
 
 # ---------------------------------------------------------------------------
 # Normalized input
@@ -69,30 +75,20 @@ def _stringify(value: Any) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Token / cost estimation (heuristic; ~4 chars per token)
+# Token / cost estimation
 # ---------------------------------------------------------------------------
-
-# Rough blended prices (USD per 1K tokens). Only used when caller doesn't supply cost.
-_PRICE_PER_1K = {
-    "gpt-4o": 0.005,
-    "gpt-4o-mini": 0.0006,
-    "gpt-4": 0.03,
-    "gpt-3.5-turbo": 0.0015,
-    "claude-3-5-sonnet": 0.006,
-    "claude-3-opus": 0.03,
-    "default": 0.004,
-}
 
 
 def estimate_tokens(text: str) -> int:
+    """Fallback token count (~4 chars/token) for runs recorded without usage data."""
     if not text:
         return 0
     return max(1, len(text) // 4)
 
 
 def estimate_cost_usd(tokens: int, model: str | None) -> float:
-    price = _PRICE_PER_1K.get((model or "").lower(), _PRICE_PER_1K["default"])
-    return round(tokens / 1000 * price, 6)
+    """Cost from a total token count; see :mod:`app.ai.pricing` for the rate table."""
+    return blended_cost_usd(tokens, model)
 
 
 # ---------------------------------------------------------------------------
@@ -160,10 +156,13 @@ def eval_max_tool_calls(run: RunData, config: dict[str, Any]) -> EvalResult:
 def eval_cost_guard(run: RunData, config: dict[str, Any]) -> EvalResult:
     model = str(run.metadata.get("model") or config.get("model") or "")
     tokens = (run.prompt_tokens or 0) + (run.completion_tokens or 0)
-    if tokens == 0:
-        tokens = estimate_tokens(run.text_blob())
     cost = run.estimated_cost_usd
-    if cost is None:
+    if cost is None and tokens:
+        # Must match what gets persisted for this run, or a run can pass the budget
+        # check and then be stored above it.
+        cost = split_cost_usd(model, run.prompt_tokens, run.completion_tokens)
+    elif cost is None:
+        tokens = estimate_tokens(run.text_blob())
         cost = estimate_cost_usd(tokens, model)
 
     max_tokens = config.get("max_tokens")
@@ -216,6 +215,9 @@ EVALUATORS = {
     "allow_list": eval_allow_list,
 }
 
+# Types that require a network call and are therefore handled by app.services.policy_ai.
+ASYNC_POLICY_TYPES = frozenset({"llm_judge"})
+
 
 @dataclass
 class PolicySpec:
@@ -239,10 +241,14 @@ class Verdict:
 
 
 def evaluate(run: RunData, policies: list[PolicySpec]) -> list[Verdict]:
-    """Run every enabled policy against a run and return per-policy verdicts."""
+    """Run every enabled deterministic policy and return per-policy verdicts.
+
+    LLM-backed types are skipped; :func:`app.services.policy_ai.evaluate_all` combines
+    both halves for callers that can await.
+    """
     verdicts: list[Verdict] = []
     for policy in policies:
-        if not policy.enabled:
+        if not policy.enabled or policy.type in ASYNC_POLICY_TYPES:
             continue
         evaluator = EVALUATORS.get(policy.type)
         if evaluator is None:

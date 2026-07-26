@@ -7,7 +7,7 @@ from typing import Any
 from sqlalchemy import JSON, Column
 from sqlmodel import Field, SQLModel
 
-from app.models.base import new_id, utcnow
+from app.models.base import new_id, utc_timestamp, utcnow
 
 
 class PolicyVersion(SQLModel, table=True):
@@ -24,7 +24,7 @@ class PolicyVersion(SQLModel, table=True):
     enabled: bool
     config: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
     changed_by: str = ""  # user email
-    created_at: datetime = Field(default_factory=utcnow, index=True)
+    created_at: datetime = Field(default_factory=utcnow, index=True, sa_type=utc_timestamp())
 
 
 class AuditLog(SQLModel, table=True):
@@ -39,7 +39,7 @@ class AuditLog(SQLModel, table=True):
     resource_type: str = Field(index=True)
     resource_id: str | None = Field(default=None, index=True)
     metadata_json: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
-    created_at: datetime = Field(default_factory=utcnow, index=True)
+    created_at: datetime = Field(default_factory=utcnow, index=True, sa_type=utc_timestamp())
 
 
 class NotificationChannel(SQLModel, table=True):
@@ -52,7 +52,7 @@ class NotificationChannel(SQLModel, table=True):
     target: str = ""  # webhook URL or email address
     enabled: bool = Field(default=True)
     min_severity: str = Field(default="high")  # low | medium | high | critical
-    created_at: datetime = Field(default_factory=utcnow)
+    created_at: datetime = Field(default_factory=utcnow, sa_type=utc_timestamp())
 
 
 class RunIdempotency(SQLModel, table=True):
@@ -64,4 +64,4 @@ class RunIdempotency(SQLModel, table=True):
     user_id: str = Field(index=True, foreign_key="users.id")
     idempotency_key: str = Field(index=True)
     run_id: str = Field(index=True, foreign_key="runs.id")
-    created_at: datetime = Field(default_factory=utcnow)
+    created_at: datetime = Field(default_factory=utcnow, sa_type=utc_timestamp())

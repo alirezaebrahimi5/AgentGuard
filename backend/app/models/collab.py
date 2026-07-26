@@ -5,7 +5,7 @@ from functools import partial
 
 from sqlmodel import Field, SQLModel
 
-from app.models.base import new_id, utcnow
+from app.models.base import new_id, utc_timestamp, utcnow
 
 ROLES = ("admin", "developer", "auditor", "viewer")
 INVITE_TTL_DAYS = 7
@@ -21,7 +21,7 @@ class Workspace(SQLModel, table=True):
     audit_retention_days: int = Field(default=90)
     # enforce = block violating runs; monitor = log violations but allow run through
     policy_mode: str = Field(default="enforce")
-    created_at: datetime = Field(default_factory=utcnow)
+    created_at: datetime = Field(default_factory=utcnow, sa_type=utc_timestamp())
 
 
 class Membership(SQLModel, table=True):
@@ -31,7 +31,7 @@ class Membership(SQLModel, table=True):
     workspace_id: str = Field(index=True, foreign_key="workspaces.id")
     user_id: str = Field(index=True, foreign_key="users.id")
     role: str = Field(default="admin")  # one of ROLES
-    created_at: datetime = Field(default_factory=utcnow)
+    created_at: datetime = Field(default_factory=utcnow, sa_type=utc_timestamp())
 
 
 class RunComment(SQLModel, table=True):
@@ -42,7 +42,7 @@ class RunComment(SQLModel, table=True):
     user_id: str = Field(index=True, foreign_key="users.id")
     author_email: str
     body: str
-    created_at: datetime = Field(default_factory=utcnow, index=True)
+    created_at: datetime = Field(default_factory=utcnow, index=True, sa_type=utc_timestamp())
 
 
 class WorkspaceInvite(SQLModel, table=True):
@@ -55,7 +55,8 @@ class WorkspaceInvite(SQLModel, table=True):
     token: str = Field(index=True)
     status: str = Field(default="pending")  # pending | accepted | revoked
     invited_by: str = ""
-    created_at: datetime = Field(default_factory=utcnow)
+    created_at: datetime = Field(default_factory=utcnow, sa_type=utc_timestamp())
     expires_at: datetime = Field(
-        default_factory=lambda: utcnow() + timedelta(days=INVITE_TTL_DAYS)
+        default_factory=lambda: utcnow() + timedelta(days=INVITE_TTL_DAYS),
+        sa_type=utc_timestamp(),
     )

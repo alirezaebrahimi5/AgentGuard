@@ -20,7 +20,8 @@ from app.security import get_current_user
 from app.services import audit as audit_service
 from app.services import policies as policies_service
 from app.services import policy_templates
-from app.services.policy_engine import RunData, evaluate
+from app.services.policy_ai import evaluate_all
+from app.services.policy_engine import RunData
 
 router = APIRouter()
 
@@ -110,7 +111,7 @@ async def test_policies(
         tools_used=payload.tools_used,
         metadata=payload.metadata,
     )
-    verdicts = evaluate(data, [policies_service.to_spec(p) for p in all_policies])
+    verdicts = await evaluate_all(data, [policies_service.to_spec(p) for p in all_policies])
     violations = [v for v in verdicts if not v.passed]
     return PolicyTestResponse(
         passed=not violations,

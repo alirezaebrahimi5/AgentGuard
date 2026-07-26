@@ -65,6 +65,13 @@ class ReplayRequest(BaseModel):
         default_factory=dict,
         description="Shallow overrides applied to the recorded input before re-evaluation.",
     )
+    regenerate: bool = Field(
+        default=False,
+        description=(
+            "Re-execute the task on the target model instead of reusing the recorded "
+            "output. Requires a configured LLM provider; billable and non-deterministic."
+        ),
+    )
 
 
 class FieldDiff(BaseModel):
@@ -78,3 +85,8 @@ class ReplayResponse(BaseModel):
     replayed: RunRead
     diffs: list[FieldDiff]
     verdicts: list[VerdictRead]
+    regenerated: bool = False
+    llm: dict[str, Any] = Field(
+        default_factory=dict,
+        description="Provider, model, tokens, latency, and cost when regenerated.",
+    )

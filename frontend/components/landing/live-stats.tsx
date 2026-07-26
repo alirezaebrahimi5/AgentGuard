@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { motion } from "framer-motion";
 import { Activity, Bot, DollarSign, ShieldAlert, TrendingDown } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
@@ -9,15 +10,6 @@ import { AnimatedNumber } from "./motion";
 import { createApi } from "@/lib/api";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
-const API_KEY = process.env.NEXT_PUBLIC_API_KEY ?? "agk_demo_local_key";
-
-const DEMO: LiveData = {
-  total_runs: 12847,
-  active_agents: 8,
-  violations_today: 23,
-  risk_score: 4.2,
-  total_cost_usd: 142.67,
-};
 
 interface LiveData {
   total_runs: number;
@@ -27,26 +19,36 @@ interface LiveData {
   total_cost_usd: number;
 }
 
+const EMPTY: LiveData = {
+  total_runs: 0,
+  active_agents: 0,
+  violations_today: 0,
+  risk_score: 0,
+  total_cost_usd: 0,
+};
+
 export function LivePlatformStats() {
   const [data, setData] = useState<LiveData | null>(null);
-  const [source, setSource] = useState<"loading" | "live" | "demo">("loading");
+  const [source, setSource] = useState<"loading" | "live" | "signed-out">("loading");
 
+  // Numbers here are always real. A signed-out visitor has no session, so they get an
+  // invitation to sign in rather than invented figures.
   useEffect(() => {
-    const api = createApi(API_URL, API_KEY);
-    api
+    const token = localStorage.getItem("ag_session_token");
+    if (!token) {
+      setData(EMPTY);
+      setSource("signed-out");
+      return;
+    }
+    createApi(API_URL, token)
       .analyticsSummary()
       .then((d) => {
-        if (d.total_runs > 0) {
-          setData(d);
-          setSource("live");
-        } else {
-          setData(DEMO);
-          setSource("demo");
-        }
+        setData(d);
+        setSource("live");
       })
       .catch(() => {
-        setData(DEMO);
-        setSource("demo");
+        setData(EMPTY);
+        setSource("signed-out");
       });
   }, []);
 
@@ -96,7 +98,14 @@ export function LivePlatformStats() {
           <p className="mx-auto mt-3 max-w-xl text-sm text-white/50">
             {source === "loading" && "Connecting to AgentGuard API…"}
             {source === "live" && "Pulled from your running backend in real time."}
-            {source === "demo" && "Preview numbers shown — run make api && make seed for live data."}
+            {source === "signed-out" && (
+              <>
+                <Link href="/login" className="text-teal-400 hover:underline">
+                  Sign in
+                </Link>{" "}
+                to see your workspace metrics here.
+              </>
+            )}
           </p>
         </motion.div>
 
@@ -115,8 +124,10 @@ export function LivePlatformStats() {
                   <div className="flex items-center justify-between">
                     <s.icon className={`h-5 w-5 ${s.color}`} />
                     {source === "loading" && <Skeleton className="h-4 w-12" />}
-                    {source === "demo" && (
-                      <span className="text-[10px] uppercase tracking-wider text-white/25">demo</span>
+                    {source === "signed-out" && (
+                      <span className="text-[10px] uppercase tracking-wider text-white/25">
+                        sign in
+                      </span>
                     )}
                     {source === "live" && (
                       <span className="flex items-center gap-1 text-[10px] uppercase tracking-wider text-teal-400/80">

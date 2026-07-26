@@ -137,10 +137,14 @@ async def test_billing_endpoints(client):
     assert usage["stripe_enabled"] is False
     assert usage["integrations_mode"] == "mock"
 
+    # Neither Stripe nor dev mode, so there is nothing to buy with. It used to answer
+    # "mock", which read as "a simulated purchase happened" when in fact nothing did.
+    # See test_billing_checkout.py for the gateways that do work.
     checkout = await client.post("/billing/checkout", json={"plan_id": "pro"})
     assert checkout.status_code == 200
     body = checkout.json()
-    assert body["mock"] is True
+    assert body["mock"] is False
+    assert body["checkout_url"] is None
     assert body["plan_id"] == "pro"
 
 
@@ -155,10 +159,11 @@ async def test_workspace_invites(client):
     assert any(i["email"] == "new@teammate.dev" for i in invites.json())
 
 
-async def test_admin_seed_endpoint(client):
-    r = await client.post("/admin/seed?runs=30&force=true")
-    assert r.status_code == 200
-    body = r.json()
-    assert body.get("runs_created") == 30
+async def test_admin_stats_starts_empty(client):
+    """A fresh install reports zeros — nothing is seeded on the user's behalf."""
     stats = await client.get("/admin/stats")
-    assert stats.json()["runs"] >= 30
+    assert stats.status_code == 200
+    body = stats.json()
+    assert body["runs"] == 0
+    assert body["agents"] == 0
+    assert body["violations"] == 0

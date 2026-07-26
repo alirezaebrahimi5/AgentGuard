@@ -25,6 +25,8 @@ const PAGES = [
   { name: "07-replay", path: "/replay", wait: 2000 },
   { name: "08-audit", path: "/audit", wait: 2000 },
   { name: "09-settings", path: "/settings", wait: 1500 },
+  // The platform console is a separate product behind a password login, and this
+  // customer session cannot open it. See scripts/shot-console.mjs.
 ];
 
 await mkdir(OUT, { recursive: true });
@@ -36,12 +38,43 @@ const context = await browser.newContext({
   colorScheme: "dark",
 });
 
-// Seed demo credentials before any app page loads.
-await context.addInitScript(() => {
-  localStorage.setItem("ag_api_url", "http://localhost:8000");
-  localStorage.setItem("ag_api_key", "agk_demo_local_key");
-  localStorage.setItem("theme", "dark");
-});
+// Sign in the way a person does, then hand the session to the browser. Needs dev mode
+// on (the owner console toggle) so the code comes back in the response.
+const API = process.env.AGENTGUARD_API_URL ?? "http://localhost:8000";
+const EMAIL = process.env.AGENTGUARD_OWNER_EMAIL ?? "owner@agentguard.dev";
+
+async function signIn() {
+  const requested = await fetch(`${API}/auth/login/request`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: EMAIL }),
+  }).then((r) => r.json());
+
+  if (!requested.dev_code) {
+    throw new Error(
+      `Cannot sign in as ${EMAIL}: dev mode is off, so no code was returned. ` +
+        "Enable it at /platform, or set AG_SESSION_TOKEN yourself.",
+    );
+  }
+  const verified = await fetch(`${API}/auth/login/verify`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: EMAIL, code: requested.dev_code }),
+  }).then((r) => r.json());
+  return verified.token;
+}
+
+const sessionToken = process.env.AG_SESSION_TOKEN ?? (await signIn());
+
+// addInitScript runs inside the page, so the token has to be passed in explicitly.
+await context.addInitScript(
+  ([apiUrl, token]) => {
+    localStorage.setItem("ag_api_url", apiUrl);
+    localStorage.setItem("ag_session_token", token);
+    localStorage.setItem("theme", "dark");
+  },
+  [API, sessionToken],
+);
 
 const page = await context.newPage();
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import { AlertTriangle, CheckCircle2, Clock, RefreshCw } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -10,67 +11,6 @@ import type { Run } from "@/lib/types";
 import { formatDate } from "@/lib/utils";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
-const API_KEY = process.env.NEXT_PUBLIC_API_KEY ?? "agk_demo_local_key";
-
-const DEMO_EVENTS: Run[] = [
-  {
-    id: "demo-1",
-    user_id: "u1",
-    agent_id: "a1",
-    status: "completed",
-    input: {},
-    output: {},
-    tools_used: [],
-    metadata: { agent_name: "support-bot" },
-    policy_passed: true,
-    violation_count: 0,
-    model: "gpt-4o",
-    latency_ms: 420,
-    prompt_tokens: 100,
-    completion_tokens: 50,
-    estimated_cost_usd: 0.02,
-    replayed_from: null,
-    created_at: new Date().toISOString(),
-  },
-  {
-    id: "demo-2",
-    user_id: "u1",
-    agent_id: "a2",
-    status: "blocked",
-    input: {},
-    output: {},
-    tools_used: [],
-    metadata: { agent_name: "research-agent" },
-    policy_passed: false,
-    violation_count: 1,
-    model: "gpt-4o",
-    latency_ms: 180,
-    prompt_tokens: 80,
-    completion_tokens: 0,
-    estimated_cost_usd: 0.01,
-    replayed_from: null,
-    created_at: new Date(Date.now() - 120000).toISOString(),
-  },
-  {
-    id: "demo-3",
-    user_id: "u1",
-    agent_id: "a3",
-    status: "completed",
-    input: {},
-    output: {},
-    tools_used: [],
-    metadata: { agent_name: "sales-copilot" },
-    policy_passed: true,
-    violation_count: 0,
-    model: "claude-3-5",
-    latency_ms: 310,
-    prompt_tokens: 120,
-    completion_tokens: 60,
-    estimated_cost_usd: 0.03,
-    replayed_from: null,
-    created_at: new Date(Date.now() - 240000).toISOString(),
-  },
-];
 
 function agentLabel(run: Run): string {
   const meta = run.metadata?.agent_name;
@@ -85,19 +25,18 @@ export function ActivityFeed() {
   const [events, setEvents] = useState<Run[]>([]);
   const [live, setLive] = useState(false);
 
+  // Only ever shows real runs. Without a session there is nothing to show, so the card
+  // points at the login screen instead of inventing traffic.
   useEffect(() => {
-    const api = createApi(API_URL, API_KEY);
-    api
+    const token = localStorage.getItem("ag_session_token");
+    if (!token) return;
+    createApi(API_URL, token)
       .listRuns({ limit: 8, offset: 0 })
       .then((page) => {
-        if (page.items.length > 0) {
-          setEvents(page.items);
-          setLive(true);
-        } else {
-          setEvents(DEMO_EVENTS);
-        }
+        setEvents(page.items);
+        setLive(page.items.length > 0);
       })
-      .catch(() => setEvents(DEMO_EVENTS));
+      .catch(() => setEvents([]));
   }, []);
 
   return (
@@ -108,12 +47,14 @@ export function ActivityFeed() {
             <p className="text-sm font-medium uppercase tracking-widest text-teal-400">Live activity</p>
             <h2 className="mt-2 text-3xl font-bold">Runs as they happen</h2>
             <p className="mt-2 text-sm text-white/45">
-              {live ? "Streaming from your workspace API." : "Demo feed — start the API to see real runs."}
+              {live
+                ? "Streaming from your workspace API."
+                : "No runs yet — sign in and record one from the SDK."}
             </p>
           </div>
           <Badge variant="outline" className="border-teal-500/30 text-teal-300">
             <span className="mr-1.5 inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-teal-400" />
-            {live ? "Connected" : "Preview mode"}
+            {live ? "Connected" : "Waiting for runs"}
           </Badge>
         </div>
 
@@ -158,6 +99,14 @@ export function ActivityFeed() {
                 );
               })}
             </AnimatePresence>
+            {events.length === 0 && (
+              <div className="px-5 py-10 text-center text-sm text-white/40">
+                <Link href="/login" className="text-teal-400 hover:underline">
+                  Sign in
+                </Link>{" "}
+                to stream your agent runs here.
+              </div>
+            )}
           </CardContent>
         </Card>
       </div>

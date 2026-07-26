@@ -46,7 +46,7 @@ export default function AdminPage() {
         <div className="pointer-events-none absolute -right-8 -top-8 h-40 w-40 rounded-full bg-primary/15 blur-3xl" />
         <PageHeader
           title="Admin Console"
-          description="Internal ops — seed data, inspect system health, manage workspace resources."
+          description="Workspace ops — inspect system health, policies, team, and audit trail."
           actions={
             <Badge variant="outline" className="border-primary/30 text-primary">
               localhost:3000/admin
@@ -62,7 +62,6 @@ export default function AdminPage() {
           <TabsTrigger value="notifications">Notifications</TabsTrigger>
           <TabsTrigger value="audit">Audit</TabsTrigger>
           <TabsTrigger value="team">Team & billing</TabsTrigger>
-          <TabsTrigger value="mock">Mock data</TabsTrigger>
           <TabsTrigger value="system">System</TabsTrigger>
         </TabsList>
 
@@ -83,9 +82,6 @@ export default function AdminPage() {
         </TabsContent>
         <TabsContent value="team">
           <TeamBillingTab />
-        </TabsContent>
-        <TabsContent value="mock">
-          <MockDataTab />
         </TabsContent>
         <TabsContent value="system">
           <SystemTab />
@@ -171,7 +167,7 @@ function OverviewTab() {
           {risk.loading ? (
             <LoadingRows />
           ) : (risk.data?.length ?? 0) === 0 ? (
-            <EmptyState title="No agents" description="Seed mock data to populate." />
+            <EmptyState title="No agents" description="Record a run from the SDK to see agents here." />
           ) : (
             <Table>
               <THead>
@@ -473,87 +469,6 @@ function TeamBillingTab() {
         </CardContent>
       </Card>
     </div>
-  );
-}
-
-function MockDataTab() {
-  const api = useApi();
-  const stats = useFetch(() => api.adminStats(), []);
-  const [runs, setRuns] = useState(200);
-  const [busy, setBusy] = useState(false);
-
-  async function seed(force = false) {
-    setBusy(true);
-    try {
-      const res = await api.seedMock(runs, force);
-      toast.success(force ? "Re-seeded mock data" : `Created ${res.runs_created ?? runs} runs`);
-      stats.reload();
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Seed failed");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function clear() {
-    setBusy(true);
-    try {
-      await api.clearMock();
-      toast.success("Mock runs cleared");
-      stats.reload();
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Clear failed");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Card className="max-w-xl">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Database className="h-5 w-5" /> Mock data
-        </CardTitle>
-        <CardDescription>
-          Seed ~{runs} runs, agents, policies, violations, audit entries, and channels for demos.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="grid grid-cols-2 gap-3 text-sm">
-          <div className="rounded-lg border border-border p-3">
-            <p className="text-muted-foreground">Runs in DB</p>
-            <p className="text-2xl font-bold">{stats.data?.runs ?? "—"}</p>
-          </div>
-          <div className="rounded-lg border border-border p-3">
-            <p className="text-muted-foreground">Violations</p>
-            <p className="text-2xl font-bold">{stats.data?.violations ?? "—"}</p>
-          </div>
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="runs-n">Runs to generate</Label>
-          <Input
-            id="runs-n"
-            type="number"
-            min={50}
-            max={500}
-            step={50}
-            value={runs}
-            onChange={(e) => setRuns(Number(e.target.value))}
-          />
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button onClick={() => seed(false)} disabled={busy}>
-            <RefreshCw className="h-4 w-4" /> Seed data
-          </Button>
-          <Button variant="outline" onClick={() => seed(true)} disabled={busy}>
-            Force re-seed
-          </Button>
-          <Button variant="danger" onClick={clear} disabled={busy}>
-            <Trash2 className="h-4 w-4" /> Clear mock runs
-          </Button>
-        </div>
-      </CardContent>
-    </Card>
   );
 }
 

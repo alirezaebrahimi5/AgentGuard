@@ -53,12 +53,6 @@ class AdminApi:
     def admin_stats(self) -> dict:
         return self._req("GET", "/admin/stats")
 
-    def seed_mock(self, runs: int = 200, force: bool = False) -> dict:
-        return self._req("POST", f"/admin/seed?runs={runs}&force={'true' if force else 'false'}")
-
-    def clear_mock(self) -> dict:
-        return self._req("DELETE", "/admin/seed")
-
     # -- analytics --
     def analytics_summary(self) -> dict:
         return self._req("GET", "/analytics/summary")

@@ -6,7 +6,11 @@ export const POLICY_TYPES = [
   "cost_guard",
   "deny_list",
   "allow_list",
+  "llm_judge",
 ] as const;
+
+/** Types evaluated by a model on the server rather than by local pattern matching. */
+export const LLM_POLICY_TYPES: readonly PolicyType[] = ["llm_judge"];
 
 export type PolicyType = (typeof POLICY_TYPES)[number];
 
@@ -55,6 +59,14 @@ export const POLICY_META: Record<PolicyType, PolicyTypeMeta> = {
     example: "web_search, calculator, code_interpreter",
     defaults: { tools: [] },
   },
+  llm_judge: {
+    type: "llm_judge",
+    label: "AI Judge",
+    description:
+      "Describe the rule in plain English and let the configured model decide. Catches intent-level problems — prompt injection, tone, unsupported claims — that keyword rules miss.",
+    example: "Runs on the server at record time. Costs one model call per new run.",
+    defaults: { rule: "", scope: "both", min_confidence: 0.6, on_error: "allow" },
+  },
 };
 
 export interface PolicyFormState {
@@ -65,6 +77,10 @@ export interface PolicyFormState {
   maxUsd: number;
   keywords: string;
   tools: string;
+  rule: string;
+  scope: "input" | "output" | "both";
+  minConfidence: number;
+  onError: "allow" | "block";
   configText: string;
   jsonMode: boolean;
 }
@@ -77,6 +93,10 @@ export const DEFAULT_FORM: PolicyFormState = {
   maxUsd: 0.5,
   keywords: "",
   tools: "web_search,calculator",
+  rule: "",
+  scope: "both",
+  minConfidence: 0.6,
+  onError: "allow",
   configText: "{}",
   jsonMode: false,
 };
@@ -110,6 +130,16 @@ export function buildPolicyConfig(form: PolicyFormState): Record<string, unknown
       return { keywords: parseTagList(form.keywords) };
     case "allow_list":
       return { tools: parseTagList(form.tools) };
+    case "llm_judge": {
+      const rule = form.rule.trim();
+      if (!rule) throw new Error("An AI judge policy needs a rule");
+      return {
+        rule,
+        scope: form.scope,
+        min_confidence: Math.min(1, Math.max(0, form.minConfidence)),
+        on_error: form.onError,
+      };
+    }
     default:
       return {};
   }
@@ -133,6 +163,10 @@ export function formFromPolicy(policy: {
     maxUsd: Number(cfg.max_usd ?? 0.5),
     keywords: tagsToString(cfg.keywords as string[] | undefined),
     tools: tagsToString(cfg.tools as string[] | undefined),
+    rule: String(cfg.rule ?? ""),
+    scope: (cfg.scope as PolicyFormState["scope"]) ?? "both",
+    minConfidence: Number(cfg.min_confidence ?? 0.6),
+    onError: (cfg.on_error as PolicyFormState["onError"]) ?? "allow",
     configText: JSON.stringify(cfg, null, 2),
     jsonMode: false,
   };

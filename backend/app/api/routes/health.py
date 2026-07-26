@@ -6,6 +6,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import __version__
+from app.ai import provider as ai_provider
 from app.config import get_settings
 from app.db import get_session
 from app.metrics import render_prometheus
@@ -32,6 +33,9 @@ async def integrations_status() -> dict[str, object]:
         "mock": s.integrations_mock,
         "stripe_configured": bool(s.stripe_secret_key),
         "email_configured": bool(s.resend_api_key or s.smtp_host),
+        "llm_provider": s.llm_provider,
+        "llm_configured": ai_provider.get_provider() is not None,
+        "llm_model": s.gemini_model if s.llm_provider == "gemini" else "",
     }
 
 

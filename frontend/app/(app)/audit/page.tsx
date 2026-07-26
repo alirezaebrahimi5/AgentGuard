@@ -16,7 +16,7 @@ import { formatDate } from "@/lib/utils";
 
 export default function AuditPage() {
   const api = useApi();
-  const { apiKey } = useSettings();
+  const { token } = useSettings();
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(25);
   const logs = useFetch(
@@ -26,7 +26,9 @@ export default function AuditPage() {
 
   async function exportCsv() {
     try {
-      const res = await fetch(api.auditExportUrl(), { headers: { "X-API-Key": apiKey } });
+      const res = await fetch(api.auditExportUrl(), {
+        headers: { Authorization: `Bearer ${token ?? ""}` },
+      });
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");

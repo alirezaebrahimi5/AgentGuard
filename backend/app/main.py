@@ -12,13 +12,15 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import __version__
+from app.ai.provider import get_provider
+from app.ai.usage import get_usage, reset_usage
 from app.api.routes import api_router
 from app.config import get_settings
 from app.db import async_session_factory, init_db
 from app.logging_config import configure_logging, request_id_var
 from app.ratelimit import SlidingWindowLimiter
-from app.security import seed_demo_user
-from app.services.mock_data import seed_mock_data
+from app.security import bootstrap_admin_password, bootstrap_owner_user
+from app.services import platform as platform_service
 
 logger = logging.getLogger("agentguard")
 settings = get_settings()
@@ -31,24 +33,35 @@ _RATE_LIMIT_EXEMPT = ("/", "/health", "/ready", "/docs", "/openapi.json", "/redo
 async def lifespan(app: FastAPI):
     configure_logging("DEBUG" if settings.debug else "INFO")
     await init_db()
-    if settings.seed_demo:
-        async with async_session_factory() as session:
-            user = await seed_demo_user(session)
-            if user:
-                logger.info("Demo user ready: %s (key prefix agk_…)", user.email)
-                if settings.seed_mock:
-                    result = await seed_mock_data(
-                        session, user, force=False, run_count=settings.seed_mock_runs
-                    )
-                    if result.get("skipped"):
-                        logger.info("Mock data: already present (%s runs)", result.get("runs"))
-                    else:
-                        logger.info(
-                            "Mock data seeded: %s runs, %s agents, %s violations",
-                            result.get("total_runs"),
-                            result.get("agents"),
-                            result.get("violations"),
-                        )
+    logger.info("Database ready: %s", settings.database_url_safe)
+    if settings.is_sqlite and settings.is_production:
+        logger.warning(
+            "Running on SQLite in production. It has no concurrent writers and the file "
+            "disappears with the container — set AGENTGUARD_DATABASE_URL to Postgres."
+        )
+    async with async_session_factory() as session:
+        owner = await bootstrap_owner_user(session)
+        if owner:
+            logger.info("Platform owner ready: %s — sign in with an email code.", owner.email)
+        admin = await bootstrap_admin_password(session)
+        if admin:
+            logger.info(
+                "Platform console ready: %s — sign in with a password at /platform/login.",
+                admin.email,
+            )
+        if await platform_service.is_dev_mode(session):
+            logger.warning(
+                "DEV MODE IS ON — sign-in codes are returned in login responses. "
+                "Turn it off in the owner console before exposing this deployment."
+            )
+    provider = get_provider()
+    if provider is None:
+        logger.warning(
+            "LLM provider not configured — llm_judge policies and replay regeneration "
+            "are disabled. Set AGENTGUARD_LLM_PROVIDER and GOOGLE_API_KEY to enable."
+        )
+    else:
+        logger.info("LLM provider ready: %s (%s)", provider.name, provider.model)
     logger.info("%s API v%s started (%s)", settings.app_name, __version__, settings.environment)
     yield
     logger.info("Shutting down.")
@@ -74,11 +87,16 @@ app.add_middleware(
 async def add_request_context(request: Request, call_next):
     request_id = request.headers.get("X-Request-ID", uuid.uuid4().hex[:12])
     token = request_id_var.set(request_id)
+    reset_usage()
     start = time.perf_counter()
     try:
         if settings.rate_limit_enabled and request.url.path not in _RATE_LIMIT_EXEMPT:
-            client_key = request.headers.get("X-API-Key") or (
-                request.client.host if request.client else "anon"
+            # Session users send a bearer token rather than an API key; without it every
+            # browser behind one NAT would share a single bucket.
+            client_key = (
+                request.headers.get("X-API-Key")
+                or request.headers.get("Authorization")
+                or (request.client.host if request.client else "anon")
             )
             allowed, remaining = limiter.check(client_key)
             if not allowed:
@@ -89,8 +107,19 @@ async def add_request_context(request: Request, call_next):
                 )
         response = await call_next(request)
         elapsed_ms = (time.perf_counter() - start) * 1000
-        logger.info("%s %s -> %s (%.1fms)", request.method, request.url.path,
-                    response.status_code, elapsed_ms)
+        llm = get_usage()
+        if llm.calls or llm.cache_hits:
+            logger.info(
+                "%s %s -> %s (%.1fms) llm_calls=%d cache_hits=%d tokens=%d cost=$%.6f",
+                request.method, request.url.path, response.status_code, elapsed_ms,
+                llm.calls, llm.cache_hits, llm.total_tokens, llm.cost_usd,
+            )
+            response.headers["X-LLM-Calls"] = str(llm.calls)
+            response.headers["X-LLM-Tokens"] = str(llm.total_tokens)
+            response.headers["X-LLM-Cost-USD"] = f"{llm.cost_usd:.6f}"
+        else:
+            logger.info("%s %s -> %s (%.1fms)", request.method, request.url.path,
+                        response.status_code, elapsed_ms)
         response.headers["X-Request-ID"] = request_id
         response.headers["X-Response-Time-ms"] = f"{elapsed_ms:.1f}"
         return response

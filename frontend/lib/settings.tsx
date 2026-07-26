@@ -1,47 +1,122 @@
 "use client";
 
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { createApi, type Api } from "./api";
+import type { SessionUser } from "./types";
+
+const TOKEN_KEY = "ag_session_token";
+const URL_KEY = "ag_api_url";
+
+const DEFAULT_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+
+export type AuthStatus = "loading" | "authenticated" | "anonymous";
 
 interface Settings {
   apiUrl: string;
-  apiKey: string;
-  ready: boolean;
   setApiUrl: (v: string) => void;
-  setApiKey: (v: string) => void;
+  /** Session token from the email-code login, or null when signed out. */
+  token: string | null;
+  user: SessionUser | null;
+  status: AuthStatus;
+  ready: boolean;
+  signIn: (token: string, user: SessionUser) => void;
+  signOut: () => Promise<void>;
+  refreshUser: () => Promise<void>;
   api: Api;
 }
-
-const DEFAULT_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
-const DEFAULT_KEY = process.env.NEXT_PUBLIC_API_KEY ?? "agk_demo_local_key";
 
 const SettingsContext = createContext<Settings | null>(null);
 
 export function SettingsProvider({ children }: { children: React.ReactNode }) {
   const [apiUrl, setApiUrlState] = useState(DEFAULT_URL);
-  const [apiKey, setApiKeyState] = useState(DEFAULT_KEY);
+  const [token, setToken] = useState<string | null>(null);
+  const [user, setUser] = useState<SessionUser | null>(null);
+  const [status, setStatus] = useState<AuthStatus>("loading");
   const [ready, setReady] = useState(false);
 
+  const api = useMemo(() => createApi(apiUrl, token), [apiUrl, token]);
+
   useEffect(() => {
-    const url = localStorage.getItem("ag_api_url");
-    const key = localStorage.getItem("ag_api_key");
+    const url = localStorage.getItem(URL_KEY);
     if (url) setApiUrlState(url);
-    if (key) setApiKeyState(key);
+    setToken(localStorage.getItem(TOKEN_KEY));
     setReady(true);
   }, []);
 
-  const setApiUrl = (v: string) => {
+  // Validate the stored token against the server rather than trusting its presence —
+  // it may have expired or been revoked while the tab was closed.
+  useEffect(() => {
+    if (!ready) return;
+    if (!token) {
+      setUser(null);
+      setStatus("anonymous");
+      return;
+    }
+    let cancelled = false;
+    createApi(apiUrl, token)
+      .me()
+      .then((me) => {
+        if (cancelled) return;
+        setUser(me);
+        setStatus("authenticated");
+      })
+      .catch(() => {
+        if (cancelled) return;
+        localStorage.removeItem(TOKEN_KEY);
+        setToken(null);
+        setUser(null);
+        setStatus("anonymous");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [ready, token, apiUrl]);
+
+  const setApiUrl = useCallback((v: string) => {
     setApiUrlState(v);
-    localStorage.setItem("ag_api_url", v);
-  };
-  const setApiKey = (v: string) => {
-    setApiKeyState(v);
-    localStorage.setItem("ag_api_key", v);
-  };
+    localStorage.setItem(URL_KEY, v);
+  }, []);
 
-  const api = useMemo(() => createApi(apiUrl, apiKey), [apiUrl, apiKey]);
+  const signIn = useCallback((newToken: string, newUser: SessionUser) => {
+    localStorage.setItem(TOKEN_KEY, newToken);
+    setToken(newToken);
+    setUser(newUser);
+    setStatus("authenticated");
+  }, []);
 
-  const value: Settings = { apiUrl, apiKey, ready, setApiUrl, setApiKey, api };
+  const signOut = useCallback(async () => {
+    try {
+      await api.logout();
+    } catch {
+      // A dead or already-revoked session still ends locally.
+    }
+    localStorage.removeItem(TOKEN_KEY);
+    setToken(null);
+    setUser(null);
+    setStatus("anonymous");
+  }, [api]);
+
+  const refreshUser = useCallback(async () => {
+    if (!token) return;
+    try {
+      setUser(await api.me());
+    } catch {
+      /* handled by the validation effect on the next token change */
+    }
+  }, [api, token]);
+
+  const value: Settings = {
+    apiUrl,
+    setApiUrl,
+    token,
+    user,
+    status,
+    ready,
+    signIn,
+    signOut,
+    refreshUser,
+    api,
+  };
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;
 }
 
@@ -53,4 +128,9 @@ export function useSettings(): Settings {
 
 export function useApi(): Api {
   return useSettings().api;
+}
+
+export function useAuth() {
+  const { user, status, token, signIn, signOut, refreshUser } = useSettings();
+  return { user, status, token, signIn, signOut, refreshUser };
 }

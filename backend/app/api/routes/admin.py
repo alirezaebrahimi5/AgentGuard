@@ -1,14 +1,13 @@
-"""Internal admin endpoints (seed data, system stats).
+"""Counts for the admin console, scoped to the calling user.
 
-These are for local/dev ops — not a public admin API. Same API-key auth as
-everything else; in production, restrict by network or a dedicated admin key.
+Platform-wide operations live in :mod:`app.api.routes.platform` behind superuser auth.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -17,7 +16,6 @@ from app.db import get_session
 from app.models import Agent, AuditLog, NotificationChannel, Policy, Run, User
 from app.security import get_current_user
 from app.services import analytics as analytics_service
-from app.services.mock_data import clear_mock_data, seed_mock_data
 
 router = APIRouter()
 
@@ -60,22 +58,3 @@ async def admin_stats(
         "total_cost_usd": summary["total_cost_usd"],
         "violations_today": summary["violations_today"],
     }
-
-
-@router.post("/seed", summary="Generate mock demo data")
-async def admin_seed(
-    force: bool = Query(default=False, description="Wipe mock runs and re-seed"),
-    runs: int = Query(default=200, ge=10, le=500),
-    user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
-) -> dict[str, Any]:
-    return await seed_mock_data(session, user, force=force, run_count=runs)
-
-
-@router.delete("/seed", summary="Remove mock-tagged runs only")
-async def admin_clear_mock(
-    user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
-) -> dict[str, str]:
-    await clear_mock_data(session, user.id)
-    return {"detail": "Mock runs cleared."}

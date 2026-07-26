@@ -17,14 +17,25 @@ _PII_PATTERNS = {
     "credit_card": re.compile(r"\b(?:\d[ -]?){13,16}\b"),
 }
 
+# Blended USD per 1K tokens, assuming a 3:1 input/output mix. Mirrors
+# backend/app/ai/pricing.py; update both together.
 _PRICE_PER_1K = {
-    "gpt-4o": 0.005,
-    "gpt-4o-mini": 0.0006,
-    "gpt-4": 0.03,
-    "gpt-3.5-turbo": 0.0015,
+    "gemini-3.1-flash-lite": 0.000175,
+    "gemini-3.1-flash": 0.000850,
+    "gemini-3.1-pro": 0.003438,
+    "gemini-2.0-flash": 0.000175,
+    "gemini-1.5-flash": 0.000131,
+    "gemini-1.5-pro": 0.002188,
+    "gpt-4o-mini": 0.000263,
+    "gpt-4o": 0.004375,
+    "gpt-4-turbo": 0.015,
+    "gpt-4": 0.0375,
+    "gpt-3.5-turbo": 0.000750,
+    "claude-3-5-haiku": 0.001600,
     "claude-3-5-sonnet": 0.006,
-    "claude-3-opus": 0.03,
-    "default": 0.004,
+    "claude-3-haiku": 0.000500,
+    "claude-3-opus": 0.030,
+    "default": 0.003,
 }
 
 
@@ -43,7 +54,9 @@ def estimate_tokens(text: str) -> int:
 
 
 def estimate_cost_usd(tokens: int, model: str | None) -> float:
-    price = _PRICE_PER_1K.get((model or "").lower(), _PRICE_PER_1K["default"])
+    name = (model or "").lower()
+    matches = [k for k in _PRICE_PER_1K if k != "default" and name.startswith(k)]
+    price = _PRICE_PER_1K[max(matches, key=len)] if matches else _PRICE_PER_1K["default"]
     return round(tokens / 1000 * price, 6)
 
 
@@ -77,6 +90,8 @@ def evaluate_one(policy_type: str, config: dict[str, Any], run: dict[str, Any]) 
         return _v(count <= limit, f"{count}/{limit} tool calls", {"count": count, "limit": limit})
 
     if policy_type == "cost_guard":
+        # Blended-rate approximation. The backend re-checks with split input/output
+        # pricing on record, and its verdict is the one that counts.
         tokens = (run.get("prompt_tokens") or 0) + (run.get("completion_tokens") or 0)
         if tokens == 0:
             tokens = estimate_tokens(text)
@@ -104,6 +119,11 @@ def evaluate_one(policy_type: str, config: dict[str, Any], run: dict[str, Any]) 
         disallowed = [t for t in _tool_names(tools) if t.lower() not in allowed]
         return _v(not disallowed, "Disallowed tools used" if disallowed else "OK",
                   {"disallowed": disallowed})
+
+    if policy_type == "llm_judge":
+        # Judged server-side: the provider key stays on the backend, and an inline
+        # model call would add seconds of latency to every wrapped agent invocation.
+        return _v(True, "Evaluated server-side on record.", {"deferred": True})
 
     return _v(True, "Unknown policy type; skipped.", {})
 

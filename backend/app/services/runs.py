@@ -4,6 +4,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ai import pricing as ai_pricing
 from app.models import PolicyEvaluation, Run, RunIdempotency, User, Workspace
 from app.schemas.run import RunRecord
 from app.services import agents as agents_service
@@ -11,12 +12,12 @@ from app.services import billing as billing_service
 from app.services import notifications as notify_service
 from app.services import policies as policies_service
 from app.services import workspace as workspace_service
+from app.services.policy_ai import evaluate_all
 from app.services.policy_engine import (
     RunData,
     Verdict,
     estimate_cost_usd,
     estimate_tokens,
-    evaluate,
 )
 from app.metrics import inc
 
@@ -37,14 +38,14 @@ def _run_data(record: RunRecord) -> RunData:
 
 
 def _fill_cost(record: RunRecord, data: RunData) -> tuple[int | None, int | None, float | None]:
+    """Prefer real provider usage; fall back to a character-count estimate."""
     prompt = record.prompt_tokens
     completion = record.completion_tokens
     cost = record.estimated_cost_usd
-    total = (prompt or 0) + (completion or 0)
-    if total == 0:
-        total = estimate_tokens(data.text_blob())
-    if cost is None:
-        cost = estimate_cost_usd(total, record.model)
+    if cost is None and (prompt or completion):
+        cost = ai_pricing.cost_usd(record.model, prompt, completion)
+    elif cost is None:
+        cost = estimate_cost_usd(estimate_tokens(data.text_blob()), record.model)
     return prompt, completion, cost
 
 
@@ -120,7 +121,7 @@ async def record_run(
     data = _run_data(record)
     policies = await policies_service.applicable_policies(session, user_id, agent.id)
     specs = [policies_service.to_spec(p) for p in policies]
-    verdicts = evaluate(data, specs)
+    verdicts = await evaluate_all(data, specs)
     violations = [v for v in verdicts if not v.passed]
 
     prompt, completion, cost = _fill_cost(record, data)

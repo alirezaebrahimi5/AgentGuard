@@ -5,7 +5,9 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-PolicyType = Literal["no_pii", "max_tool_calls", "cost_guard", "deny_list", "allow_list"]
+PolicyType = Literal[
+    "no_pii", "max_tool_calls", "cost_guard", "deny_list", "allow_list", "llm_judge"
+]
 Severity = Literal["low", "medium", "high", "critical"]
 
 

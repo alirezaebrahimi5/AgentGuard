@@ -15,7 +15,7 @@ interface FetchState<T> {
  * Every consuming view gets loading / error / empty states for free.
  */
 export function useFetch<T>(fn: () => Promise<T>, deps: unknown[] = []): FetchState<T> {
-  const { ready, apiUrl, apiKey } = useSettings();
+  const { ready, apiUrl, token } = useSettings();
   const [data, setData] = useState<T | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -36,7 +36,7 @@ export function useFetch<T>(fn: () => Promise<T>, deps: unknown[] = []): FetchSt
       active = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, apiUrl, apiKey, nonce, ...deps]);
+  }, [ready, apiUrl, token, nonce, ...deps]);
 
   return { data, loading, error, reload };
 }

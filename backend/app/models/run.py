@@ -7,7 +7,7 @@ from typing import Any
 from sqlalchemy import JSON, Column
 from sqlmodel import Field, SQLModel
 
-from app.models.base import new_id, utcnow
+from app.models.base import new_id, utc_timestamp, utcnow
 
 
 class Run(SQLModel, table=True):
@@ -34,4 +34,4 @@ class Run(SQLModel, table=True):
     estimated_cost_usd: float | None = Field(default=None)
 
     replayed_from: str | None = Field(default=None, index=True)
-    created_at: datetime = Field(default_factory=utcnow, index=True)
+    created_at: datetime = Field(default_factory=utcnow, index=True, sa_type=utc_timestamp())

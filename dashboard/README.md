@@ -14,13 +14,12 @@ Internal ops dashboard for operators and local development.
 | **Policies** | Toggle/delete policies, version history, install from templates |
 | **Notifications** | Create/test/delete Slack/Discord/webhook/email channels |
 | **Audit log** | Filterable log table + CSV download |
-| **Mock data** | Seed / force re-seed / clear ~200 demo runs |
 | **System health** | Liveness, readiness, service map, curl cheatsheet |
 
 ## Run
 
 ```bash
-make api      # backend :8000 (auto-seeds mock data in dev)
+make api      # backend :8000
 make admin    # this console :8501
 ```
 
@@ -28,10 +27,10 @@ Docker: `docker compose up` → admin on `:8501`, main frontend on `:3000`.
 
 ## Connect
 
-Sidebar → API URL `http://localhost:8000` · API key `agk_demo_local_key`
+Sidebar → API URL `http://localhost:8000` · API key `agk_local_owner_key`
 
 | Variable | Default |
 |----------|---------|
 | `AGENTGUARD_API_URL` | `http://localhost:8000` |
-| `AGENTGUARD_API_KEY` | `agk_demo_local_key` |
+| `AGENTGUARD_API_KEY` | `agk_local_owner_key` |
 | `AGENTGUARD_FRONTEND_URL` | `http://localhost:3000` |

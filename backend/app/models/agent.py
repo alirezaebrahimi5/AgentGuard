@@ -5,7 +5,7 @@ from functools import partial
 
 from sqlmodel import Field, SQLModel
 
-from app.models.base import new_id, utcnow
+from app.models.base import new_id, utc_timestamp, utcnow
 
 
 class Agent(SQLModel, table=True):
@@ -16,4 +16,4 @@ class Agent(SQLModel, table=True):
     name: str = Field(index=True)
     framework: str | None = Field(default=None, description="langchain | crewai | custom ...")
     description: str | None = Field(default=None)
-    created_at: datetime = Field(default_factory=utcnow)
+    created_at: datetime = Field(default_factory=utcnow, sa_type=utc_timestamp())
